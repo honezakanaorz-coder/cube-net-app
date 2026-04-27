@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>てんかいずを考えよう</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; }
+    .app { min-height: 100vh; padding: 16px; max-width: 1200px; margin: 0 auto; }
+    h1 { margin: 0; text-align: center; font-size: clamp(24px, 4vw, 36px); }
+    .lead { margin: 8px 0 16px; color: #475569; font-size: clamp(14px, 2vw, 17px); line-height: 1.6; }
+    .layout { display: grid; grid-template-columns: 420px 1fr; gap: 16px; align-items: stretch; }
+    .card { background: #fff; border-radius: 24px; box-shadow: 0 10px 30px rgba(15,23,42,.08); border: 1px solid #e2e8f0; overflow: hidden; }
+    .panel { padding: 18px; }
+    .panel-title { font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+    ruby rt { font-size: 0.42em; font-weight: 700; }
+    .main-instruction {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: clamp(20px, 3vw, 28px);
+      font-weight: 900;
+      line-height: 1.4;
+    }
+    .finger-icon {
+      font-size: 34px;
+      line-height: 1;
+    }
+    .board { display: grid; grid-template-columns: repeat(6,1fr); gap: 6px; background: #e2e8f0; padding: 8px; border-radius: 18px; margin-top: 12px; user-select: none; }
+    .cell { aspect-ratio: 1/1; border: 0; border-radius: 12px; background: #fff; color: #94a3b8; font-weight: 800; font-size: 20px; cursor: pointer; box-shadow: inset 0 0 0 1px #cbd5e1; }
+    .cell.selected { background: #bfdbfe; color: #1e3a8a; box-shadow: inset 0 0 0 3px #2563eb; }
+    .status { margin-top: 14px; padding: 12px 14px; border-radius: 16px; line-height: 1.6; font-weight: 700; }
+    .status.ok { background: #dcfce7; color: #166534; }
+    .status.warn { background: #fef3c7; color: #92400e; }
+    .status.bad { background: #fee2e2; color: #991b1b; }
+    .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    button.action { border: 0; border-radius: 999px; padding: 12px 18px; font-weight: 800; font-size: 15px; cursor: pointer; touch-action: manipulation; }
+    .secondary { background: #e2e8f0; color: #0f172a; }
+    .primary { background: #2563eb; color: #fff; }
+    .viewer { height: 64vh; min-height: 430px; width: 100%; touch-action: none; position: relative; }
+    .viewer-message { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: #64748b; font-weight: 800; line-height: 1.7; pointer-events: none; }
+    .snap-badge {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: #16a34a;
+      color: #fff;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-weight: 900;
+      box-shadow: 0 12px 24px rgba(22, 163, 74, .25);
+      opacity: 0;
+      transform: scale(.8);
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+      z-index: 5;
+    }
+    .snap-badge.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .fold-panel { padding: 16px 18px 18px; border-top: 1px solid #e2e8f0; }
+    .fold-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .fold-title { font-weight: 800; font-size: 18px; }
+    .percent { color: #64748b; font-weight: 800; }
+    input[type="range"] { width: 100%; height: 34px; accent-color: #2563eb; }
+    .tips { display: grid; gap: 8px; margin-top: 12px; color: #475569; font-size: 14px; }
+    .tip { background: #f1f5f9; border-radius: 14px; padding: 10px 12px; line-height: 1.5; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .viewer { height: 50vh; min-height: 320px; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>てんかいずを<ruby>考<rt>かんが</rt></ruby>えよう</h1>
+    </header>
+
+    <section class="layout">
+      <div class="card panel">
+        <div class="main-instruction"><span class="finger-icon" aria-hidden="true">☝️</span><span>正方形を6まいおいてみよう</span></div>
+        <div id="board" class="board"></div>
+        <div id="status" class="status warn">0 / 6枚：正方形を6まいおこう。</div>
+        <div class="actions">
+          <button id="sampleButton" class="action primary">見本を置く</button>
+          <button id="resetButton" class="action secondary">リセット</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div id="viewer" class="viewer">
+          <div id="viewerMessage" class="viewer-message">正方形を6まいつなげよう。</div>
+          <div id="snapBadge" class="snap-badge">できた！</div>
+        </div>
+        <div class="fold-panel">
+          <div class="fold-top">
+            <div class="fold-title"><ruby>組<rt>く</rt></ruby>み立て</div>
+            <div id="foldPercent" class="percent">0%</div>
+          </div>
+          <input id="foldSlider" type="range" min="0" max="100" value="0" step="1" />
+          <div class="actions">
+            <button id="openButton" class="action secondary">ひらく</button>
+            <button id="buildButton" class="action primary"><ruby>組<rt>く</rt></ruby>み立てる</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const board = document.getElementById("board");
+    const status = document.getElementById("status");
+    const viewer = document.getElementById("viewer");
+    const viewerMessage = document.getElementById("viewerMessage");
+    const snapBadge = document.getElementById("snapBadge");
+    const resetButton = document.getElementById("resetButton");
+    const sampleButton = document.getElementById("sampleButton");
+    const foldSlider = document.getElementById("foldSlider");
+    const foldPercent = document.getElementById("foldPercent");
+    const openButton = document.getElementById("openButton");
+    const buildButton = document.getElementById("buildButton");
+
+    const GRID = 6, FACE_SIZE = 1.35, HALF = FACE_SIZE / 2;
+    const selected = new Set();
+    const cells = [];
+    let foldNodes = [];
+    let canFoldToCube = false;
+
+    for (let r = 0; r < GRID; r++) {
+      for (let c = 0; c < GRID; c++) {
+        const button = document.createElement("button");
+        button.className = "cell";
+        button.dataset.r = r;
+        button.dataset.c = c;
+        button.setAttribute("aria-label", `${r + 1}行 ${c + 1}列`);
+        button.addEventListener("click", () => toggleCell(r, c));
+        board.appendChild(button);
+        cells.push(button);
+      }
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    camera.position.set(4.4, 5.2, 7.0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    viewer.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.enablePan = false;
+    controls.minDistance = 3;
+    controls.maxDistance = 11;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+    const light = new THREE.DirectionalLight(0xffffff, 1.15);
+    light.position.set(3, 5, 6);
+    scene.add(light);
+
+    const netGroup = new THREE.Group();
+    netGroup.rotation.x = -0.72;
+    scene.add(netGroup);
+
+    // <ruby>面<rt>めん</rt></ruby>番号ごとの色
+    const faceColorMap = {
+      "1": 0xff0000, // 赤
+      "2": 0x0000ff, // 青
+      "3": 0x00aa00, // 緑
+      "4": 0xffff00, // 黄
+      "5": 0xff66cc, // 桃
+      "6": 0x8000ff  // 紫
+    };
+    const neighborDirs = [
+      { dr: 0, dc: 1, dir: "E" },
+      { dr: 0, dc: -1, dir: "W" },
+      { dr: -1, dc: 0, dir: "N" },
+      { dr: 1, dc: 0, dir: "S" }
+    ];
+
+    function key(r, c) { return `${r},${c}`; }
+    function parseKey(k) { return k.split(",").map(Number); }
+    function vkey(v) { return `${Math.round(v.x)},${Math.round(v.y)},${Math.round(v.z)}`; }
+
+    function toggleCell(r, c) {
+      const k = key(r, c);
+      if (selected.has(k)) selected.delete(k);
+      else if (selected.size < 6) selected.add(k);
+      else {
+        flashStatus("6枚まで置けます。消したいマスをタップしてから、別の場所に置いてください。", "warn");
+        return;
+      }
+      foldSlider.value = 0;
+      updateFold(0);
+      update();
+    }
+
+    function getConnectivityTree() {
+      if (selected.size === 0) return { connected: false, parents: new Map(), order: [] };
+      const root = Array.from(selected).sort()[0];
+      const visited = new Set([root]);
+      const parents = new Map();
+      const order = [root];
+      const queue = [root];
+
+      while (queue.length) {
+        const current = queue.shift();
+        const [r, c] = parseKey(current);
+        for (const { dr, dc, dir } of neighborDirs) {
+          const nk = key(r + dr, c + dc);
+          if (selected.has(nk) && !visited.has(nk)) {
+            visited.add(nk);
+            parents.set(nk, { parent: current, dir });
+            order.push(nk);
+            queue.push(nk);
+          }
+        }
+      }
+      return { connected: visited.size === selected.size, parents, order };
+    }
+
+    function createLabelTexture(text) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 92px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 128, 128);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    function createFace(label, color) {
+      const faceGroup = new THREE.Group();
+
+      const geo = new THREE.PlaneGeometry(FACE_SIZE, FACE_SIZE);
+
+      const frontMat = new THREE.MeshStandardMaterial({
+        color,
+        side: THREE.FrontSide,
+        roughness: 0.6
+      });
+      const frontMesh = new THREE.Mesh(geo, frontMat);
+      faceGroup.add(frontMesh);
+
+      const backMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        side: THREE.BackSide,
+        roughness: 0.6
+      });
+      const backMesh = new THREE.Mesh(geo, backMat);
+      faceGroup.add(backMesh);
+
+      const edge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geo),
+        new THREE.LineBasicMaterial({ color: 0x222222 })
+      );
+      edge.position.z = 0.012;
+      edge.renderOrder = 1;
+
+      const backEdge = edge.clone();
+      backEdge.position.z = -0.012;
+      faceGroup.add(backEdge);
+      faceGroup.add(edge);
+
+      const textMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.62, 0.62),
+        new THREE.MeshBasicMaterial({
+          map: createLabelTexture(label),
+          transparent: true,
+          side: THREE.FrontSide
+        })
+      );
+      textMesh.position.z = 0.035;
+      faceGroup.add(textMesh);
+
+      return faceGroup;
+    }
+
+    function clearNet() {
+      while (netGroup.children.length) netGroup.remove(netGroup.children[0]);
+      foldNodes = [];
+      canFoldToCube = false;
+      hideSnapBadge();
+    }
+
+    function hingeInfo(dir) {
+      if (dir === "E") return { pivot: [HALF, 0, 0], child: [HALF, 0, 0], axis: "y", sign: -1 };
+      if (dir === "W") return { pivot: [-HALF, 0, 0], child: [-HALF, 0, 0], axis: "y", sign: 1 };
+      if (dir === "N") return { pivot: [0, HALF, 0], child: [0, HALF, 0], axis: "x", sign: 1 };
+      return { pivot: [0, -HALF, 0], child: [0, -HALF, 0], axis: "x", sign: -1 };
+    }
+
+    function rotateOrientation(ori, direction) {
+      const angle = Math.PI / 2;
+      const q = new THREE.Quaternion();
+      if (direction === "E") q.setFromAxisAngle(ori.v.clone().normalize(), angle);
+      if (direction === "W") q.setFromAxisAngle(ori.v.clone().normalize(), -angle);
+      if (direction === "N") q.setFromAxisAngle(ori.u.clone().normalize(), -angle);
+      if (direction === "S") q.setFromAxisAngle(ori.u.clone().normalize(), angle);
+      return {
+        u: ori.u.clone().applyQuaternion(q).round(),
+        v: ori.v.clone().applyQuaternion(q).round(),
+        n: ori.n.clone().applyQuaternion(q).round()
+      };
+    }
+
+    function checkCubeNet(order, parents) {
+      if (order.length !== 6) return false;
+      const orientations = new Map();
+      orientations.set(order[0], {
+        u: new THREE.Vector3(1, 0, 0),
+        v: new THREE.Vector3(0, 1, 0),
+        n: new THREE.Vector3(0, 0, 1)
+      });
+
+      for (let i = 1; i < order.length; i++) {
+        const k = order[i];
+        const info = parents.get(k);
+        orientations.set(k, rotateOrientation(orientations.get(info.parent), info.dir));
+      }
+
+      const normals = new Set();
+      for (const ori of orientations.values()) {
+        const nk = vkey(ori.n);
+        if (normals.has(nk)) return false;
+        normals.add(nk);
+      }
+      return normals.size === 6;
+    }
+
+    function drawFoldableNet() {
+      clearNet();
+      const { connected, parents, order } = getConnectivityTree();
+      if (!connected) return;
+
+      canFoldToCube = checkCubeNet(order, parents);
+
+      const faceContainers = new Map();
+      const displayOrder = Array.from(selected);
+      const rootKey = order[0];
+
+      const rootFace = createFace(String(displayOrder.indexOf(rootKey) + 1), faceColorMap[String(displayOrder.indexOf(rootKey) + 1)]);
+      netGroup.add(rootFace);
+      faceContainers.set(rootKey, rootFace);
+
+      for (let i = 1; i < order.length; i++) {
+        const k = order[i];
+        const { parent, dir } = parents.get(k);
+        const parentFace = faceContainers.get(parent);
+        const h = hingeInfo(dir);
+
+        const pivot = new THREE.Group();
+        pivot.position.set(...h.pivot);
+        parentFace.add(pivot);
+
+        const face = createFace(String(displayOrder.indexOf(k) + 1), faceColorMap[String(displayOrder.indexOf(k) + 1)]);
+        face.position.set(...h.child);
+        pivot.add(face);
+
+        faceContainers.set(k, face);
+        foldNodes.push({ pivot, axis: h.axis, sign: h.sign });
+      }
+
+      updateFold(Number(foldSlider.value));
+    }
+
+    function hideSnapBadge() {
+      snapBadge.classList.remove("show");
+    }
+
+    function showSnapBadge() {
+      snapBadge.classList.add("show");
+      setTimeout(() => snapBadge.classList.remove("show"), 1400);
+    }
+
+    function snapClosedEffect() {
+      if (!canFoldToCube) return;
+      showSnapBadge();
+
+      let startTime = null;
+      const duration = 360;
+
+      function step(now) {
+        if (!startTime) startTime = now;
+        const t = Math.min((now - startTime) / duration, 1);
+        const bounce = 1 + Math.sin(t * Math.PI) * 0.08;
+        netGroup.scale.set(bounce, bounce, bounce);
+
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else {
+          netGroup.scale.set(1, 1, 1);
+        }
+      }
+
+      requestAnimationFrame(step);
+    }
+
+    function updateFold(value) {
+      foldPercent.textContent = `${value}%`;
+      if (value < 100) hideSnapBadge();
+      const angle = (Math.PI / 2) * (value / 100);
+      foldNodes.forEach(({ pivot, axis, sign }) => {
+        pivot.rotation.set(0, 0, 0);
+        if (axis === "x") pivot.rotation.x = sign * angle;
+        if (axis === "y") pivot.rotation.y = sign * angle;
+      });
+    }
+
+    function flashStatus(message, type) {
+      status.innerHTML = message;
+      status.className = `status ${type}`;
+    }
+
+    function updateBoardUI() {
+      const orderList = Array.from(selected);
+      cells.forEach((button) => {
+        const r = Number(button.dataset.r);
+        const c = Number(button.dataset.c);
+        const k = key(r, c);
+        button.classList.toggle("selected", selected.has(k));
+        const order = orderList.indexOf(k);
+        button.textContent = order >= 0 ? String(order + 1) : "";
+      });
+    }
+
+    function update() {
+      updateBoardUI();
+      const { connected } = getConnectivityTree();
+
+      if (selected.size < 6) {
+        flashStatus(`${selected.size} / 6まい：正方形を6まいおこう。`, "warn");
+        viewerMessage.style.display = "grid";
+        viewerMessage.textContent = "正方形を6まいつなげよう。";
+        clearNet();
+        return;
+      }
+
+      if (!connected) {
+        flashStatus("6 / 6まい：正方形が<ruby>辺<rt>へん</rt></ruby>でつながっていないよ。", "warn");
+        viewerMessage.style.display = "grid";
+        viewerMessage.textContent = "正方形が<ruby>辺<rt>へん</rt></ruby>でつながるようにおこう。";
+        clearNet();
+        return;
+      }
+
+      viewerMessage.style.display = "none";
+      drawFoldableNet();
+
+      if (canFoldToCube) {
+        flashStatus("6 / 6まい：OK！くみたててみよう。", "ok");
+      } else {
+        flashStatus("6 / 6まい：できるかな？たしかめてみよう。", "bad");
+      }
+    }
+
+    function animateTo(target) {
+      let actualTarget = target;
+
+      if (target === 100 && foldNodes.length === 0) {
+        return;
+      }
+
+      if (target === 100 && !canFoldToCube) {
+        actualTarget = 82;
+        flashStatus("この形は<ruby>立方体<rt>りっぽうたい</rt></ruby>の展開図ではなさそうです。途中までは折れますが、ぴったり閉じません。", "bad");
+        hideSnapBadge();
+      }
+
+      const start = Number(foldSlider.value);
+      const duration = 560;
+      const startTime = performance.now();
+
+      function step(now) {
+        const p = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const value = Math.round(start + (actualTarget - start) * eased);
+        foldSlider.value = value;
+        updateFold(value);
+
+        if (p < 1) {
+          requestAnimationFrame(step);
+        } else if (actualTarget === 100 && canFoldToCube) {
+          snapClosedEffect();
+          flashStatus("完成！正しい展開図なので、<ruby>箱<rt>はこ</rt></ruby>がぴったり閉じました。", "ok");
+        }
+      }
+
+      requestAnimationFrame(step);
+    }
+
+    foldSlider.addEventListener("input", (e) => {
+      const value = Number(e.target.value);
+      updateFold(value);
+      if (value === 100 && canFoldToCube) snapClosedEffect();
+      if (value === 100 && !canFoldToCube && foldNodes.length > 0) {
+        flashStatus("<ruby>面<rt>めん</rt></ruby>がかさなってしまうよ。", "bad");
+      }
+    });
+    openButton.addEventListener("click", () => animateTo(0));
+    buildButton.addEventListener("click", () => animateTo(100));
+
+    resetButton.addEventListener("click", () => {
+      selected.clear();
+      foldSlider.value = 0;
+      updateFold(0);
+      update();
+    });
+
+    sampleButton.addEventListener("click", () => {
+      selected.clear();
+      [[2,2], [2,3], [2,4], [1,3], [3,3], [4,3]].forEach(([r, c]) => selected.add(key(r, c)));
+      foldSlider.value = 0;
+      updateFold(0);
+      update();
+    });
+
+    function resize() {
+      const width = viewer.clientWidth;
+      const height = viewer.clientHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+    update();
+
+    function render() {
+      controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(render);
+    }
+
+    render();
+  </script>
+</body>
+</html>
